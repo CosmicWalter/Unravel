@@ -1,0 +1,26 @@
+[Unit]
+Description=Unravel issue inbox
+After=network-online.target unravel-agent.service
+Wants=network-online.target unravel-agent.service
+
+[Service]
+User=unravel
+Group=unravel
+WorkingDirectory=@ROOT@/state
+Environment=HOME=@ROOT@/state
+Environment=PATH=@ROOT@/bin:/usr/local/bin:/usr/bin:/bin
+EnvironmentFile=@ROOT@/secrets/app.env
+ExecStart=@ROOT@/bin/unravel -listen :8765 -cert https.crt -key https.key -data @ROOT@/state -sources @ROOT@/sources
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=@ROOT@/state @ROOT@/sources
+InaccessiblePaths=@ROOT@/agent @ROOT@/secrets
+UMask=0022
+LimitCORE=0
+
+[Install]
+WantedBy=multi-user.target

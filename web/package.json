@@ -1,0 +1,20 @@
+{
+  "name": "unravel-web",
+  "private": true,
+  "scripts": {
+    "build": "tsc --noEmit && vite build",
+    "dev": "vite"
+  },
+  "dependencies": {
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "lucide-react": "^0.562.0",
+    "@fontsource-variable/inter": "^5.2.5"
+  },
+  "devDependencies": {
+    "vite": "^6.4.1",
+    "typescript": "^5.9.3",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0"
+  }
+}

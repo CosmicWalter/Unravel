@@ -1,0 +1,28 @@
+{
+  "update": "disable",
+  "snapshots": false,
+  "lsp": false,
+  "model": {"providerID": "unravel", "model": "investigator"},
+  "providers": {
+    "unravel": {
+      "name": "Unravel",
+      "package": "@ai-sdk/openai-compatible",
+      "settings": {"baseURL": "http://127.0.0.1:8767/v1", "apiKey": "@LOCAL_TOKEN@"},
+      "models": {
+        "investigator": {
+          "modelID": "investigator",
+          "name": "Investigator",
+          "type": "chat",
+          "limit": {"context": 128000, "output": 8192},
+          "capabilities": {"tools": true}
+        }
+      }
+    }
+  },
+  "permissions": [
+    {"action": "*", "resource": "*", "effect": "deny"},
+    {"action": "read", "resource": "*", "effect": "allow"},
+    {"action": "glob", "resource": "*", "effect": "allow"},
+    {"action": "grep", "resource": "*", "effect": "allow"}
+  ]
+}

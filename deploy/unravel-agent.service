@@ -1,0 +1,34 @@
+[Unit]
+Description=Unravel read-only OpenCode server
+After=network.target
+
+[Service]
+User=unravel-agent
+Group=unravel-agent
+WorkingDirectory=@ROOT@/sources
+Environment=HOME=@ROOT@/agent
+Environment=XDG_DATA_HOME=@ROOT@/agent/data
+Environment=XDG_CONFIG_HOME=@ROOT@/agent/config
+Environment=XDG_STATE_HOME=@ROOT@/agent/state
+Environment=XDG_CACHE_HOME=@ROOT@/agent/cache
+Environment=OPENCODE_CONFIG=@ROOT@/agent/opencode.json
+Environment=OPENCODE_DISABLE_AUTOUPDATE=true
+Environment=OPENCODE_DISABLE_PROJECT_CONFIG=true
+Environment=OPENCODE_DISABLE_LSP_DOWNLOAD=true
+Environment=OPENCODE_DISABLE_DEFAULT_PLUGINS=true
+EnvironmentFile=@ROOT@/secrets/agent.env
+ExecStart=@ROOT@/bin/opencode serve --hostname 127.0.0.1 --port 8766
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadOnlyPaths=@ROOT@/sources
+ReadWritePaths=@ROOT@/agent
+InaccessiblePaths=@ROOT@/state @ROOT@/secrets
+UMask=0077
+LimitCORE=0
+
+[Install]
+WantedBy=multi-user.target
