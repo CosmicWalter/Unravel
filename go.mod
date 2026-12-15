@@ -6,10 +6,17 @@ toolchain go1.26.10
 
 require (
 	github.com/dobest1024/go-weixin-ilink v0.2.0
+	github.com/emersion/go-imap v1.2.1
+	github.com/emersion/go-message v0.18.2
 	github.com/pkg/sftp v1.13.13
 	golang.org/x/crypto v0.58.0
 	golang.org/x/net v0.61.0
 	modernc.org/sqlite v1.61.0
+)
+
+require (
+	github.com/emersion/go-sasl v0.0.0-20200509203442-7bfe0ed36a21 // indirect
+	golang.org/x/text v0.43.0 // indirect
 )
 
 require (

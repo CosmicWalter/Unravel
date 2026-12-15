@@ -49,6 +49,7 @@ type Settings struct {
 	JiraURL, JiraUser, JiraPassword, JiraProjects string
 	Jira, Ding, Mail, WeChat                      bool
 	Mailbox, MailRules, WeChatUser                string
+	IMAPHost, IMAPPassword                        string
 	Endpoint, Model, APIKey                       string
 }
 type Project struct{ Name, Match, Kind, Repository, Ref, User, Password, Rules, Knowledge string }

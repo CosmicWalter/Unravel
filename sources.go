@@ -75,7 +75,13 @@ func validate(c Settings) error {
 		}
 	}
 	if c.Mail && (c.Mailbox == "" || strings.TrimSpace(c.MailRules) == "") {
-		return fail("请填写钉钉托管邮箱和匹配规则")
+		return fail("请填写邮箱及主题或发件人匹配规则")
+	}
+	if c.IMAPHost != "" && !validMailHost(c.IMAPHost) {
+		return fail("IMAP 服务器仅填写域名，使用 TLS 端口 993")
+	}
+	if c.IMAPPassword != "" && c.IMAPHost == "" {
+		return fail("请填写 IMAP 服务器或清空授权码")
 	}
 	if c.Endpoint != "" || c.APIKey != "" || c.Model != "" {
 		if !webURL(c.Endpoint) || c.APIKey == "" || c.Model == "" {
@@ -122,6 +128,13 @@ func (s *Server) save(c Settings) error {
 	prev := s.config
 	c.JiraURL = jiraRoot(c.JiraURL)
 	c.Mailbox = strings.TrimSpace(c.Mailbox)
+	c.IMAPHost = strings.ToLower(strings.TrimSpace(c.IMAPHost))
+	if c.IMAPPassword == mask {
+		if c.IMAPHost != prev.IMAPHost || c.Mailbox != prev.Mailbox {
+			return fail("邮箱或服务器变更后须重新填写邮箱授权码")
+		}
+		c.IMAPPassword = prev.IMAPPassword
+	}
 	if c.APIKey == mask {
 		if c.Endpoint != prev.Endpoint {
 			return fail("模型地址已更改，请重新填写专用密钥")
@@ -198,6 +211,7 @@ func hidden(v string) string {
 func (s *Server) publicSettings() Settings {
 	c := s.settings()
 	c.APIKey = hidden(c.APIKey)
+	c.IMAPPassword = hidden(c.IMAPPassword)
 	c.JiraPassword = hidden(c.JiraPassword)
 	c.Projects = append([]Project{}, c.Projects...)
 	c.Devices = append([]Device{}, c.Devices...)

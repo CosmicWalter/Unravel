@@ -48,7 +48,11 @@ func (s *Server) connect(parent context.Context) {
 		connectors = append(connectors, s.poller("jira", cfg, s.jira))
 	}
 	if cfg.Mail {
-		connectors = append(connectors, s.poller("mail", cfg, s.mail))
+		if cfg.IMAPHost != "" && cfg.IMAPPassword == "" {
+			s.health("mail", "pending", "请在邮箱设置中填写 IMAP 客户端授权码")
+		} else {
+			connectors = append(connectors, s.poller("mail", cfg, s.mail))
+		}
 	}
 	if cfg.Ding {
 		connectors = append(connectors, s.poller("ding-history", cfg, s.mentions), listener(s.streamDing))
@@ -71,6 +75,9 @@ func (s *Server) poller(key string, c Settings, fetch importer) Connector {
 			scope = strings.Join([]string{c.JiraURL, c.JiraUser, c.JiraProjects}, "\x00")
 		case "mail":
 			scope = c.Mailbox
+			if c.IMAPHost != "" {
+				scope += "\x00" + c.IMAPHost
+			}
 		}
 		cursor := "since:" + key + ":" + digest(scope)
 		initial := "initial:" + cursor
@@ -312,6 +319,7 @@ func dwsError(args []string, raw string) error {
 	}{
 		{"unknown flag,unknown command,invalid flag", "命令或参数不受支持，请核对服务端 dws 版本"},
 		{"invalidquery,invalid query,kql,invalidparameter,invalid parameter", "搜索条件或参数无效"},
+		{"三方邮箱,第三方邮箱", "此邮箱不受钉钉托管。请使用原邮箱的只读 IMAP 连接"},
 		{"mailboxnotfound,mailbox not found,not hosted,邮箱不存在,非托管,未开通,未绑定", "未找到已开通的托管邮箱，请检查当前组织与邮箱地址"},
 		{"invalidtoken,unauthenticated,not logged,login required,token expired,未登录,已过期", "登录已失效，请重新扫码"},
 		{"permission,scope,forbidden,denied,权限,未授权", "缺少当前操作的授权，请检查账号和组织权限"},
@@ -552,6 +560,9 @@ func mailFiles(ctx context.Context, c Settings, id string) (string, error) {
 }
 
 func (s *Server) mail(ctx context.Context, c Settings, since int64) error {
+	if c.IMAPHost != "" {
+		return s.imapMail(ctx, c, since)
+	}
 	cursor := ""
 	for {
 		args := []string{"mail", "message", "search", "--email", c.Mailbox, "--query", "folderId:2 AND date>=" + time.UnixMilli(since).UTC().Format(time.RFC3339), "--limit", "20"}
@@ -598,12 +609,7 @@ func (s *Server) mail(ctx context.Context, c Settings, since int64) error {
 			if thread != "" {
 				e.Thread = c.Mailbox + ":" + thread
 			}
-			// Canonical tracker notifications cannot generate a second run.
-			if key := ticketPattern.FindString(title); c.Jira && key != "" && (strings.Contains(strings.ToLower(sender), "jira") || strings.HasPrefix(strings.ToLower(title), "[jira]")) {
-				e.Key = key
-				e.Passive = true
-			}
-			if _, err = s.ingest(e, 0); err != nil {
+			if err = s.ingestMail(c, e); err != nil {
 				return err
 			}
 		}

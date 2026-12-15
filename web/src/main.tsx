@@ -535,11 +535,28 @@ function Preferences({
             </section>
             <section className="setting">
               <div className="row">
-                {checkbox("Mail", "钉钉邮箱")}
+                {checkbox("Mail", "邮件")}
                 {history("mail")}
               </div>
-              {field("Mailbox", "托管邮箱")}
+              {field("Mailbox", "邮箱地址")}
+              {field("IMAPHost", "IMAP 服务器（钉钉托管邮箱留空）", "imap.example.org")}
+              {!!config.IMAPHost && (
+                <>
+                  {field("IMAPPassword", "邮箱客户端授权码", "仅在此处填写", true)}
+                  <p className="hint">使用 TLS 端口 993 只读收件箱，保留邮件未读状态。</p>
+                </>
+              )}
+              {!config.IMAPHost && (
+                <p className="hint">默认使用钉钉授权。第三方邮箱需填写原服务商的 IMAP 服务器和授权码。</p>
+              )}
               {field("MailRules", "主题或发件人匹配", "多个关键词用逗号分隔")}
+              <button
+                className="soft"
+                onClick={() => save().catch((e) => notify(e.message))}
+              >
+                <RefreshCw />
+                保存并同步
+              </button>
               {health("mail")}
             </section>
             <section className="setting">

@@ -38,6 +38,12 @@ The installer generates a self-signed certificate and three independent secrets.
 - **Routing** — Incremental polling starts on first enable. Import the last seven days manually for Jira, mail or mentions. Stable IDs suppress repeats. One explicit ticket key, a mail thread or a quoted message can reopen the existing issue. Same-project issues can also be merged.
 - **Devices** — Register a fixed GET endpoint with an optional `{target}` query value, or a pinned SSH host with a read-only SFTP account and an absolute log path. Supply a verified SHA256 host fingerprint. Select the device in the issue to collect evidence. HTTP redirects are disabled. Log collection reads the last 256 KiB and keeps up to 60 matching lines.
 
+### Mail hosted outside DingTalk
+
+If DingTalk reports that third-party mailboxes are unsupported, enter the original mail provider's IMAP hostname under 消息渠道 → 邮件. Enable IMAP with your provider and enter a dedicated app password in the private workbench. Leave the host blank to use DingTalk-hosted mail. The two connectors never share credentials.
+
+The IMAP client verifies TLS on port 993, opens INBOX with EXAMINE, and fetches only matching messages with BODY.PEEK. This preserves unread flags. The first sync starts when the connection is configured. The import button can fetch seven days of history. Messages larger than 4 MiB contribute their subject only. Text attachments are limited to 1 MiB each. Use app credentials that support IMAP login. Browser single sign-on is not supported.
+
 ## Operational boundaries
 
 Use a private network and a trusted model provider. Messages, selected logs, project notes and source excerpts can reach that provider. Pattern-based filtering cannot guarantee removal of secrets. Use separate read-only accounts and export only projects approved for this purpose. Do not put credentials into URLs, project notes or messages.
