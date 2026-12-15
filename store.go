@@ -48,6 +48,7 @@ type Settings struct {
 	Devices                                       []Device
 	JiraURL, JiraUser, JiraPassword, JiraProjects string
 	Jira, Ding, Mail, WeChat                      bool
+	WeChatOCR                                     bool
 	Mailbox, MailRules, WeChatUser                string
 	IMAPHost, IMAPPassword                        string
 	Endpoint, Model, APIKey                       string

@@ -107,6 +107,15 @@ func (s *Server) handler(ctx context.Context) http.Handler {
 	web, _ := fs.Sub(assets, "web/dist")
 	mux.Handle("/", http.FileServer(http.FS(web)))
 	mux.HandleFunc("GET /api/issues", func(w http.ResponseWriter, r *http.Request) { v, e := s.list(); send(w, v, e) })
+	mux.HandleFunc("POST /api/chat/ocr", func(w http.ResponseWriter, r *http.Request) {
+		data, err := io.ReadAll(r.Body)
+		if err != nil {
+			send(w, nil, fail("无法读取截图，单张上限为 8 MiB"))
+			return
+		}
+		text, err := recognize(r.Context(), data)
+		send(w, object{"text": text}, err)
+	})
 	mux.HandleFunc("GET /api/issues/{id}", func(w http.ResponseWriter, r *http.Request) {
 		id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
 		v, e := s.detail(id)
@@ -175,6 +184,8 @@ func (s *Server) handler(ctx context.Context) http.Handler {
 		}
 		var err error
 		switch a.Action {
+		case "chat":
+			a.ID, err = s.importChat(a.ID, a.Project, a.Title, a.Body)
 		case "message":
 			if a.Project != "" && s.project(a.Project).Name == "" {
 				err = fail("找不到项目")
@@ -222,13 +233,19 @@ func (s *Server) handler(ctx context.Context) http.Handler {
 		w.Header().Set("Referrer-Policy", "no-referrer")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		if strings.HasPrefix(r.URL.Path, "/api/") {
-			r.Body = http.MaxBytesReader(w, r.Body, 2<<20)
+			limit := int64(2 << 20)
+			contentType := "application/json"
+			if r.URL.Path == "/api/chat/ocr" {
+				limit = maxScreenshot
+				contentType = "application/octet-stream"
+			}
+			r.Body = http.MaxBytesReader(w, r.Body, limit)
 			if r.Method != "GET" {
 				scheme := "https"
 				if r.TLS == nil {
 					scheme = "http"
 				}
-				if origin := r.Header.Get("Origin"); (origin != "" && origin != scheme+"://"+r.Host) || !strings.HasPrefix(r.Header.Get("Content-Type"), "application/json") {
+				if origin := r.Header.Get("Origin"); (origin != "" && origin != scheme+"://"+r.Host) || strings.TrimSpace(strings.SplitN(r.Header.Get("Content-Type"), ";", 2)[0]) != contentType {
 					http.Error(w, "请求来源无效", 403)
 					return
 				}

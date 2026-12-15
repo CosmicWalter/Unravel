@@ -52,7 +52,16 @@ The Linux units run the app and OpenCode under different accounts. The engine se
 
 Back up the private state, agent data, secrets and exports together while both services are stopped. Credentials are stored locally in restricted files without application-level encryption. Use disk encryption when appropriate. Sessions and exports are retained locally. Updating a repository URL or branch creates a separate export. Remove obsolete exports during maintenance.
 
-Third-party account permissions and CLI response shapes vary. Confirm each connector with a test event before depending on it. WeChat handles owner-forwarded text. Original group identities, chat bundles and media are outside the supported scope.
+Third-party account permissions and CLI response shapes vary. Confirm each connector with a test event before depending on it.
+
+## WeChat group conversations
+
+The current iLink adapter has no message type for a merged conversation card. It only accepts the bound owner's private messages. It does not monitor groups or authenticate original speaker identities.
+
+- Paste the relevant lines into one private message to ClawBot, or use 导入群聊 in the inbox. The import form lets you review text, combine up to six screenshots at a time and append to an existing issue.
+- For screenshot recognition, install Tesseract with Simplified Chinese and English data. On Debian or Ubuntu, use `sudo apt install tesseract-ocr tesseract-ocr-chi-sim tesseract-ocr-eng`. The server processes JPEG or PNG images up to 8 MiB and 16 megapixels each in memory. Review names, times, identifiers and sensitive data before submission.
+- Automatic OCR of owner-sent images is an opt-in setting under WeChat. Enabling it sends recognized text directly into the investigation queue. Separate messages can create separate issues.
+- On macOS 14+ with Command Line Tools installed, run `sh mac/build.sh` and open `release/Unravel Chat.app`. Use Control + Shift + Command + 4 to capture an area, click 粘贴追加 to append it, then 复制全文 to copy the reviewed text. Multiple selected images are sorted by file name. The helper uses Apple Vision locally and does not monitor the clipboard or send messages.
 
 ## Build and test
 

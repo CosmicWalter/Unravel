@@ -625,7 +625,13 @@ func (s *Server) mail(ctx context.Context, c Settings, since int64) error {
 }
 
 func (s *Server) wechatBot() *ilink.Bot {
-	return ilink.NewBot(ilink.WithTokenFile(filepath.Join(s.dir, "wechat.json")), ilink.WithSyncBufFile(filepath.Join(s.dir, "wechat.cursor")), ilink.WithContextTokenDir(filepath.Join(s.dir, "wx")), ilink.WithLogger(slog.New(slog.NewTextHandler(io.Discard, nil))))
+	return ilink.NewBot(
+		ilink.WithTokenFile(filepath.Join(s.dir, "wechat.json")),
+		ilink.WithSyncBufFile(filepath.Join(s.dir, "wechat.cursor")),
+		ilink.WithContextTokenDir(filepath.Join(s.dir, "wx")),
+		ilink.WithHTTPClient(&http.Client{Transport: wechatTransport{}, CheckRedirect: safeHTTP.CheckRedirect}),
+		ilink.WithLogger(slog.New(slog.NewTextHandler(io.Discard, nil))),
+	)
 }
 
 func (s *Server) wechat(ctx context.Context) {
@@ -638,7 +644,7 @@ func (s *Server) wechat(ctx context.Context) {
 		bot.OnPrivate(func(c *ilink.Context) {
 			m := c.Message
 			sender := m.FromUserID
-			if !m.IsFromUser() || m.IsGroup() || strings.TrimSpace(c.Body()) == "" {
+			if !m.IsFromUser() || m.IsGroup() {
 				return
 			}
 			user := s.settings().WeChatUser
@@ -649,13 +655,19 @@ func (s *Server) wechat(ctx context.Context) {
 			if user != sender {
 				return
 			}
+			body, err := wechatBody(ctx, m, s.settings().WeChatOCR, screenshotText)
+			if err != nil {
+				s.health("wechat", "pending", err.Error())
+				return
+			}
 			id := fmt.Sprint(m.MessageID)
 			if m.MessageID == 0 {
-				id = digest(fmt.Sprint(m.CreateTimeMs) + sender + c.Body())
+				id = digest(fmt.Sprint(m.CreateTimeMs) + sender + body)
 			}
 			for ctx.Err() == nil {
-				_, err := s.ingest(Event{Source: "wechat", External: id, Sender: "微信转发", At: m.CreateTimeMs, Body: c.Body()}, 0)
+				issue, err := s.ingest(Event{Source: "wechat", External: id, Sender: "微信转发", At: m.CreateTimeMs, Body: body}, 0)
 				if err == nil {
+					s.health("wechat", "ok", fmt.Sprintf("已收录到问题 #%d", issue))
 					return
 				}
 				select {

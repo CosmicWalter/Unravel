@@ -21,6 +21,8 @@ import {
   LogOut,
   Mail,
   MessageCircle,
+  MessagesSquare,
+  ImagePlus,
   Paperclip,
   Plus,
   Radio,
@@ -135,8 +137,13 @@ async function api<T>(path: string, body?: object): Promise<T> {
     body
       ? {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(body),
+          headers: {
+            "Content-Type":
+              body instanceof Blob
+                ? "application/octet-stream"
+                : "application/json",
+          },
+          body: body instanceof Blob ? body : JSON.stringify(body),
         }
       : {},
   );
@@ -539,15 +546,29 @@ function Preferences({
                 {history("mail")}
               </div>
               {field("Mailbox", "邮箱地址")}
-              {field("IMAPHost", "IMAP 服务器（钉钉托管邮箱留空）", "imap.example.org")}
+              {field(
+                "IMAPHost",
+                "IMAP 服务器（钉钉托管邮箱留空）",
+                "imap.example.org",
+              )}
               {!!config.IMAPHost && (
                 <>
-                  {field("IMAPPassword", "邮箱客户端授权码", "仅在此处填写", true)}
-                  <p className="hint">使用 TLS 端口 993 只读收件箱，保留邮件未读状态。</p>
+                  {field(
+                    "IMAPPassword",
+                    "邮箱客户端授权码",
+                    "仅在此处填写",
+                    true,
+                  )}
+                  <p className="hint">
+                    使用 TLS 端口 993 只读收件箱，保留邮件未读状态。
+                  </p>
                 </>
               )}
               {!config.IMAPHost && (
-                <p className="hint">默认使用钉钉授权。第三方邮箱需填写原服务商的 IMAP 服务器和授权码。</p>
+                <p className="hint">
+                  默认使用钉钉授权。第三方邮箱需填写原服务商的 IMAP
+                  服务器和授权码。
+                </p>
               )}
               {field("MailRules", "主题或发件人匹配", "多个关键词用逗号分隔")}
               <button
@@ -562,6 +583,14 @@ function Preferences({
             <section className="setting">
               {checkbox("WeChat", "微信 · ClawBot")}
               {connect("wechat")}
+              <p className="hint">
+                微信合并记录卡片无法直接读取。可复制整段文字发给机器人，或在收件箱点“导入群聊”校对多张截图。
+              </p>
+              {checkbox("WeChatOCR", "自动识别本人私聊发送的截图")}
+              <p className="hint">
+                需在服务器安装中英文
+                Tesseract。启用后，图片在本机识别，识别结果会自动提交给模型。分开发送的截图可能分别建单。
+              </p>
               {field(
                 "WeChatUser",
                 "我的微信机器人会话 ID",
@@ -575,7 +604,8 @@ function Preferences({
               </div>
               {field("JiraURL", "Jira 站点根地址", "https://jira.example.org")}
               <p className="hint">
-                使用服务端可访问的站点地址。粘贴仪表盘或工单地址时会自动提取根路径。Chrome 登录状态不会同步到服务端。
+                使用服务端可访问的站点地址。粘贴仪表盘或工单地址时会自动提取根路径。Chrome
+                登录状态不会同步到服务端。
               </p>
               {field("JiraProjects", "项目代号", "APP, WEB")}
               <div className="pair">
@@ -639,6 +669,155 @@ function Preferences({
     </div>
   );
 }
+function ChatImport({
+  config,
+  project,
+  list,
+  busy,
+  onImport,
+  close,
+}: {
+  config: Config;
+  project: string;
+  list: Issue[];
+  busy: boolean;
+  onImport: Action;
+  close: () => void;
+}) {
+  const [body, setBody] = useState(""),
+    [progress, setProgress] = useState(""),
+    [error, setError] = useState(""),
+    [target, setTarget] = useState("");
+  const picker = useRef<HTMLInputElement>(null);
+  const size = new TextEncoder().encode(body.trim()).length;
+  async function append(files: File[]) {
+    if (busy || progress || !files.length) return;
+    if (files.length > 6) {
+      setError("一次最多选择 6 张截图");
+      return;
+    }
+    setError("");
+    try {
+      for (const [i, f] of files.entries()) {
+        if (f.size > 8 * 1024 * 1024) throw Error("每张截图上限 8 MiB");
+        setProgress(`正在识别 ${i + 1} / ${files.length}`);
+        const { text } = await api<{ text: string }>("chat/ocr", f);
+        setBody((v) => (v ? v.trimEnd() + "\n\n" + text : text));
+      }
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setProgress("");
+    }
+  }
+  const disabled = busy || !!progress || !body.trim() || size > 18000;
+  return (
+    <form
+      className="chat-import"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (disabled) return;
+        const f = Object.fromEntries(new FormData(e.currentTarget));
+        void onImport({ ...f, Action: "chat", ID: Number(target), Body: body });
+      }}
+    >
+      <p className="hint">
+        复制群聊文字或粘贴截图。多张图按添加顺序合并，提交前请核对人物、时间和敏感信息。
+      </p>
+      <button
+        className="image-picker"
+        disabled={!!progress || busy}
+        type="button"
+        onClick={() => picker.current?.click()}
+      >
+        {progress ? <LoaderCircle className="spin" /> : <ImagePlus />}
+        {progress || "选择截图 · PNG / JPEG"}
+      </button>
+      <input
+        ref={picker}
+        type="file"
+        accept="image/png,image/jpeg"
+        multiple
+        hidden
+        onChange={(e) => {
+          void append(Array.from(e.target.files || []));
+          e.target.value = "";
+        }}
+      />
+      {error && (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      )}
+      <label>
+        聊天记录
+        <textarea
+          rows={8}
+          value={body}
+          autoFocus
+          placeholder="在这里粘贴文字或截图…"
+          onChange={(e) => setBody(e.target.value)}
+          onPaste={(e) => {
+            const files = Array.from(e.clipboardData.files);
+            if (files.length) {
+              e.preventDefault();
+              void append(files);
+            }
+          }}
+        />
+      </label>
+      {size > 18000 && (
+        <p className="error">超过 18 KB，请分段追加到同一问题。</p>
+      )}
+      <div className="pair">
+        <label>
+          导入到
+          <select value={target} onChange={(e) => setTarget(e.target.value)}>
+            <option value="">按工单号关联或新建</option>
+            {list
+              .filter((i) => i.State !== "archived")
+              .map((i) => (
+                <option value={i.ID} key={i.ID}>
+                  #{i.ID} · {i.Title}
+                </option>
+              ))}
+          </select>
+        </label>
+        {!target && (
+          <label>
+            所属项目
+            <select name="Project" defaultValue={project}>
+              <option value="">自动匹配</option>
+              {config.Projects.map((p) => (
+                <option key={p.Name}>{p.Name}</option>
+              ))}
+            </select>
+          </label>
+        )}
+      </div>
+      {!target && (
+        <label>
+          标题（可选）
+          <input
+            name="Title"
+            maxLength={100}
+            placeholder="留空取聊天内容开头"
+          />
+        </label>
+      )}
+      <small>只保存识别文字。提交后将文字交给已配置的模型排查。</small>
+      <footer>
+        <button type="button" onClick={close}>
+          取消
+        </button>
+        <button className="primary" disabled={disabled}>
+          {target ? "追加并继续排查" : "导入并排查"}
+        </button>
+      </footer>
+    </form>
+  );
+}
+
 function Workspace() {
   const [snap, setSnap] = useState<Snapshot>(),
     [list, setList] = useState<Issue[]>([]),
@@ -649,7 +828,9 @@ function Workspace() {
     [state, select] = useState(""),
     [project, setProject] = useState(""),
     [query, search] = useState("");
-  const [modal, open] = useState(""),
+  const [modal, open] = useState(
+      window.location.hash === "#chat" ? "导入群聊" : "",
+    ),
     [tab, view] = useState(0),
     [input, write] = useState(""),
     [toast, notice] = useState(""),
@@ -731,7 +912,15 @@ function Workspace() {
       panel.current.lastElementChild?.scrollIntoView({ block: "start" });
     }
   }, [d?.Messages.length, tab]);
-  if (!auth) return <Login onDone={() => allow(true)} />;
+  if (!auth)
+    return (
+      <Login
+        onDone={() => {
+          if (window.location.hash === "#chat") open("导入群聊");
+          allow(true);
+        }}
+      />
+    );
   if (!snap)
     return (
       <main className="loading">
@@ -798,6 +987,10 @@ function Workspace() {
         <button className="primary add" onClick={() => open("新建问题")}>
           <Plus />
           新建问题
+        </button>
+        <button className="soft import-chat" onClick={() => open("导入群聊")}>
+          <MessagesSquare />
+          导入群聊
         </button>
         <select
           className="project"
@@ -877,6 +1070,13 @@ function Workspace() {
           </h2>
           <button title="刷新" onClick={refresh}>
             <RefreshCw />
+          </button>
+          <button
+            className="mobile"
+            aria-label="导入群聊"
+            onClick={() => open("导入群聊")}
+          >
+            <MessagesSquare />
           </button>
           <button className="mobile" onClick={() => open("新建问题")}>
             <Plus />
@@ -1107,6 +1307,15 @@ function Workspace() {
             </header>
             {modal === "系统设置" ? (
               <Preferences state={snap} refresh={refresh} notify={notify} />
+            ) : modal === "导入群聊" ? (
+              <ChatImport
+                config={config}
+                project={project}
+                list={list}
+                busy={busy}
+                onImport={action}
+                close={() => open("")}
+              />
             ) : (
               <form onSubmit={submit}>
                 {modal === "新建问题" ? (

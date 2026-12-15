@@ -242,8 +242,27 @@ aside {
   height: 10px;
 }
 .add {
-  margin: 25px 3px 16px;
+  margin: 18px 3px 7px;
   min-height: 38px;
+}
+.import-chat {
+  margin: 0 3px 12px;
+  min-height: 34px;
+}
+.image-picker {
+  width: 100%;
+  min-height: 45px;
+  color: var(--purple);
+  background: #f8f7ff;
+  border: 1px dashed #b5aceb;
+}
+.chat-import .hint {
+  font-size: 13px;
+  color: #535e77;
+}
+.chat-import textarea {
+  line-height: 1.65;
+  max-height: 38vh;
 }
 .project {
   margin: 0 0 15px;
