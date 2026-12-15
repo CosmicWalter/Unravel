@@ -184,6 +184,8 @@ func (s *Server) handler(ctx context.Context) http.Handler {
 		}
 		var err error
 		switch a.Action {
+		case "ding-context":
+			err = s.refreshDing(r.Context(), a.ID, a.Target)
 		case "chat":
 			a.ID, err = s.importChat(a.ID, a.Project, a.Title, a.Body)
 		case "message":

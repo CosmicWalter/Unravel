@@ -414,20 +414,9 @@ func rows(data object, keys ...string) []object {
 	return nil
 }
 
-func dingEvent(raw object) Event {
-	if data, ok := raw["data"].(object); ok {
-		raw = data
-	}
-	quoted, _ := raw["quoted_message"].(object)
-	if quoted == nil {
-		quoted, _ = raw["quotedMessage"].(object)
-	}
-	return Event{Source: "ding", External: field(raw, "message_id", "messageId", "msgId", "id"), Thread: field(raw, "threadId", "thread_id"), Reply: field(quoted, "message_id", "messageId"), Sender: field(raw, "sender", "senderName", "senderNick", "sender_open_dingtalk_id"), At: stamp(field(raw, "create_time", "time", "event_time", "createTime", "timestamp")), Body: field(raw, "content", "text", "messageContent", "msgContent")}
-}
-
 func (s *Server) mentions(ctx context.Context, _ Settings, since int64) error {
 	days := max(1, int((now()-since)/86400000)+2)
-	data, err := dws(ctx, "chat", "+at-me", "--days", fmt.Sprint(days), "--page-all", "--page-limit", "200")
+	data, err := dws(ctx, "chat", "+at-me", "--days", fmt.Sprint(days), "--page-all", "--page-limit", "200", "--no-reactions")
 	if err != nil {
 		return err
 	}
@@ -437,12 +426,12 @@ func (s *Server) mentions(ctx context.Context, _ Settings, since int64) error {
 	for _, raw := range rows(data, "messages", "items", "list") {
 		e := dingEvent(raw)
 		if e.At >= since && e.Body != "" {
-			if _, err = s.ingest(e, 0); err != nil {
+			if err = s.receiveDing(ctx, e, false); err != nil {
 				return err
 			}
 		}
 	}
-	return nil
+	return s.syncDingThreads(ctx)
 }
 
 func (s *Server) streamDing(ctx context.Context) {
@@ -472,7 +461,7 @@ func (s *Server) streamDing(ctx context.Context) {
 				if e.External == "" || e.Body == "" {
 					continue
 				}
-				if _, err = s.ingest(e, 0); err != nil {
+				if err = s.receiveDing(ctx, e, false); err != nil {
 					s.health("ding", "error", "写入失败，稍后补查")
 				}
 			}

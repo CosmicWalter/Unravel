@@ -36,6 +36,7 @@ type Server struct {
 	loggingIn                                       map[string]bool
 	importMu                                        sync.Mutex
 	syncMu                                          sync.Mutex
+	dingMu                                          sync.Mutex
 	auth                                            *Auth
 }
 
@@ -61,6 +62,7 @@ type Event struct {
 	Source, External, Thread, Reply, Title, Body, Sender, Project, Link, Key string
 	At                                                                       int64
 	Passive                                                                  bool
+	Ding                                                                     *dingLinks
 }
 type Issue struct {
 	ID                                                   int64
@@ -71,6 +73,7 @@ type Issue struct {
 type Entry struct {
 	ID, At                     int64
 	Source, Sender, Body, Link string
+	ContextStatus              string
 }
 type Run struct {
 	ID, Issue, Through, Started, Ended         int64
@@ -137,6 +140,10 @@ func (s *Server) open() error {
  CREATE TABLE IF NOT EXISTS messages(id INTEGER PRIMARY KEY,issue INTEGER REFERENCES issues,
  source TEXT,external TEXT,sender TEXT,body TEXT,link TEXT,at INTEGER,UNIQUE(source,external));
  CREATE INDEX IF NOT EXISTS byissue ON messages(issue,id);
+ CREATE TABLE IF NOT EXISTS ding_links(
+ message INTEGER PRIMARY KEY REFERENCES messages(id), conversation TEXT NOT NULL,
+ thread TEXT NOT NULL, quote TEXT NOT NULL, status TEXT NOT NULL, checked INTEGER NOT NULL);
+ CREATE INDEX IF NOT EXISTS ding_checked ON ding_links(checked);
  CREATE TABLE IF NOT EXISTS runs(id INTEGER PRIMARY KEY,issue INTEGER REFERENCES issues,
  through INTEGER DEFAULT 0,started INTEGER DEFAULT 0,ended INTEGER DEFAULT 0,state TEXT,progress TEXT DEFAULT '',
  revision TEXT DEFAULT '',prompt TEXT UNIQUE,error TEXT DEFAULT '');
@@ -224,7 +231,13 @@ func (s *Server) route(e *Event) []string {
 		keys = append(keys, "ticket:"+e.Key)
 	}
 	if e.Thread != "" {
-		keys = append(keys, e.Source+":thread:"+e.Thread)
+		thread := e.Thread
+		if e.Ding != nil {
+			thread = digest(e.Ding.conversation + "\x00" + thread)
+		}
+		if e.Ding == nil || e.Ding.conversation != "" {
+			keys = append(keys, e.Source+":thread:"+thread)
+		}
 	}
 	if e.Reply != "" {
 		keys = append(keys, e.Source+":id:"+e.Reply)
@@ -261,7 +274,10 @@ func (s *Server) ingest(e Event, id int64) (int64, error) {
 	var seen int64
 	err = tx.QueryRow("SELECT issue FROM messages WHERE source=? AND external=?", e.Source, e.External).Scan(&seen)
 	if err == nil {
-		return seen, nil
+		if e.Ding == nil {
+			return seen, nil
+		}
+		return persistDing(tx, seen, e, false, keys)
 	}
 	if err != sql.ErrNoRows {
 		return 0, err
@@ -302,8 +318,20 @@ func (s *Server) ingest(e Event, id int64) (int64, error) {
 			return 0, err
 		}
 	}
+	if e.Ding != nil {
+		promoted, err := promoteDing(tx, id, e)
+		if err != nil {
+			return 0, err
+		}
+		if promoted {
+			return persistDing(tx, id, e, false, keys)
+		}
+	}
 	if _, err = tx.Exec("INSERT INTO messages(issue,source,external,sender,body,link,at) VALUES(?,?,?,?,?,?,?)", id, e.Source, e.External, e.Sender, clip(e.Body, 128000), e.Link, e.At); err != nil {
 		return 0, err
+	}
+	if e.Ding != nil {
+		return persistDing(tx, id, e, true, keys)
 	}
 	if !e.Passive {
 		if err = enqueue(tx, id); err != nil {
@@ -314,7 +342,7 @@ func (s *Server) ingest(e Event, id int64) (int64, error) {
 }
 
 const issueSQL = `SELECT id,title,project,ticket,state,session,revision,error,updated,
- COALESCE((SELECT group_concat(DISTINCT source) FROM messages WHERE issue=issues.id AND source NOT IN ('agent','device','note')),'note') FROM issues`
+ COALESCE((SELECT group_concat(DISTINCT source) FROM messages WHERE issue=issues.id AND source NOT IN ('agent','device','note','ding-context')),'note') FROM issues`
 
 func scanIssue(row record) (i Issue, err error) {
 	err = row.Scan(&i.ID, &i.Title, &i.Project, &i.Key, &i.State, &i.Session, &i.Revision, &i.Error, &i.Updated, &i.Sources)
@@ -343,13 +371,13 @@ func (s *Server) detail(id int64) (d Detail, err error) {
 	if err != nil {
 		return
 	}
-	rows, err := s.db.Query("SELECT id,at,source,sender,body,link FROM messages WHERE issue=? ORDER BY id", id)
+	rows, err := s.db.Query("SELECT id,at,source,sender,body,link,COALESCE(d.status,'') FROM messages m LEFT JOIN ding_links d ON d.message=m.id WHERE m.issue=? ORDER BY id", id)
 	if err != nil {
 		return
 	}
 	for rows.Next() {
 		var m Entry
-		if err = rows.Scan(&m.ID, &m.At, &m.Source, &m.Sender, &m.Body, &m.Link); err != nil {
+		if err = rows.Scan(&m.ID, &m.At, &m.Source, &m.Sender, &m.Body, &m.Link, &m.ContextStatus); err != nil {
 			rows.Close()
 			return
 		}

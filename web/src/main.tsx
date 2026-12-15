@@ -53,6 +53,7 @@ type Issue = {
   Sources: string;
 };
 type Message = {
+  ContextStatus?: string;
   ID: number;
   At: number;
   Source: string;
@@ -85,6 +86,7 @@ type Snapshot = {
 };
 const sources: Record<string, [string, LucideIcon, string]> = {
   ding: ["钉钉", Send, "#3977ed"],
+  "ding-context": ["钉钉上下文", MessagesSquare, "#3977ed"],
   jira: ["Jira", Layers3, "#315dcb"],
   mail: ["邮件", Mail, "#d98535"],
   wechat: ["微信", MessageCircle, "#26976b"],
@@ -231,8 +233,15 @@ function Copy({ text }: { text: string }) {
     </button>
   );
 }
-function Entry({ item }: { item: Message }) {
+function Entry({
+  item,
+  onRefresh,
+}: {
+  item: Message;
+  onRefresh?: () => Promise<void>;
+}) {
   const agent = item.Source === "agent";
+  const [checking, setChecking] = useState(false);
   const [main, reply] = agent
     ? item.Body.split(/\n[#* ]*回复草稿[*：: ]*\n?/)
     : [item.Body];
@@ -263,6 +272,29 @@ function Entry({ item }: { item: Message }) {
           ),
         )}
       </div>
+      {item.Source === "ding" && (item.ContextStatus || onRefresh) && (
+        <div className="ding-context">
+          <small>{item.ContextStatus || "旧消息尚未检查引用和话题"}</small>
+          {onRefresh && (
+            <button
+              type="button"
+              className="soft"
+              disabled={checking}
+              onClick={async () => {
+                setChecking(true);
+                try {
+                  await onRefresh();
+                } finally {
+                  setChecking(false);
+                }
+              }}
+            >
+              <RefreshCw className={checking ? "spin" : ""} />
+              {checking ? "正在补查" : "补查上下文"}
+            </button>
+          )}
+        </div>
+      )}
       {reply && (
         <div className="draft">
           <div className="row">
@@ -539,6 +571,9 @@ function Preferences({
               </div>
               {connect("ding")}
               {health("ding-history")}
+              <p className="hint">
+                仅补读点名明确引用的消息和同话题回复。不会读取相邻的普通群聊。新增证据将继续原会话。
+              </p>
             </section>
             <section className="setting">
               <div className="row">
@@ -1201,7 +1236,32 @@ function Workspace() {
             <div ref={panel} className="scroll">
               {tab !== 2 ? (
                 d.Messages.filter((m) => tab === 0 || m.Source !== "agent").map(
-                  (m) => <Entry key={m.ID} item={m} />,
+                  (m) => (
+                    <Entry
+                      key={m.ID}
+                      item={m}
+                      onRefresh={
+                        m.Source === "ding" &&
+                        config.Ding &&
+                        !snap.demo &&
+                        d.State !== "archived"
+                          ? async () => {
+                              try {
+                                await act({
+                                  Action: "ding-context",
+                                  ID: d.ID,
+                                  Target: m.ID,
+                                });
+                                await refresh();
+                                notify("上下文检查完成，有新证据时自动续查");
+                              } catch (e) {
+                                notify((e as Error).message);
+                              }
+                            }
+                          : undefined
+                      }
+                    />
+                  ),
                 )
               ) : (
                 <>

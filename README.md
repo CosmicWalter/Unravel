@@ -38,6 +38,12 @@ The installer generates a self-signed certificate and three independent secrets.
 - **Routing** — Incremental polling starts on first enable. Import the last seven days manually for Jira, mail or mentions. Stable IDs suppress repeats. One explicit ticket key, a mail thread or a quoted message can reopen the existing issue. Same-project issues can also be merged.
 - **Devices** — Register a fixed GET endpoint with an optional `{target}` query value, or a pinned SSH host with a read-only SFTP account and an absolute log path. Supply a verified SHA256 host fingerprint. Select the device in the issue to collect evidence. HTTP redirects are disabled. Log collection reads the last 256 KiB and keeps up to 60 matching lines.
 
+### Context for DingTalk mentions
+
+To include earlier text, **quote the original message and mention the recipient in the reply**, or mention them inside the same topic. Unravel reads one explicit quote and up to 20 recent replies per check, scoped to that conversation and topic. It never searches nearby group messages or follows a chain of quotes. A standalone mention has no additional context.
+
+New evidence on an unarchived issue continues its existing session with the configured model. The workbench shows the lookup result under the mention. Click **补查上下文** to check an older mention or retry after a permission error. Duplicate evidence does not trigger another run. Drafts stay in the workbench.
+
 ### Mail hosted outside DingTalk
 
 If DingTalk reports that third-party mailboxes are unsupported, enter the original mail provider's IMAP hostname under 消息渠道 → 邮件. Enable IMAP with your provider and enter a dedicated app password in the private workbench. Leave the host blank to use DingTalk-hosted mail. The two connectors never share credentials.
